@@ -16,6 +16,11 @@ object DetectionBridge {
         listener?.invoke()
     }
 
+    /** Sets the foreground app from a usage-history read. No event is needed. */
+    fun seedForeground(packageName: String) {
+        state.onForeground(packageName)
+    }
+
     fun clearForeground() {
         state.clear()
         listener?.invoke()

@@ -34,6 +34,21 @@ class ForegroundAppDetector(private val context: Context) {
         return state.current
     }
 
+    /** Returns the newest foreground app in recent history. Does not change the poll state. */
+    fun recentForeground(): String? {
+        val now = System.currentTimeMillis()
+        val events = usm.queryEvents(now - INITIAL_WINDOW, now)
+        val e = UsageEvents.Event()
+        var newest: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            if (e.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND && !e.packageName.isNullOrEmpty()) {
+                newest = e.packageName
+            }
+        }
+        return newest
+    }
+
     /** Forgets the current app and the last query time, so the next poll reads recent history again. */
     fun reset() {
         state.clear()

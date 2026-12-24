@@ -67,6 +67,24 @@ class WatchPolicyTest {
     }
 
     @Test
+    fun seedFromHistory_onlyInAccessibilityModeWithUnknownForeground() {
+        assertTrue(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.ACCESSIBILITY, null))
+    }
+
+    @Test
+    fun seedFromHistory_skipsWhenForegroundIsKnown() {
+        assertFalse(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.ACCESSIBILITY, "com.example.a"))
+    }
+
+    @Test
+    fun seedFromHistory_skipsOtherMethodsAndInactiveStates() {
+        assertFalse(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.USAGE_ACCESS, null))
+        assertFalse(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.NONE, null))
+        assertFalse(WatchPolicy.shouldSeedFromHistory(false, false, DetectionMethod.ACCESSIBILITY, null))
+        assertFalse(WatchPolicy.shouldSeedFromHistory(true, true, DetectionMethod.ACCESSIBILITY, null))
+    }
+
+    @Test
     fun pollAndGraceConstants() {
         assertEquals(3_000L, WatchPolicy.POLL_MS)
         assertEquals(2_000L, WatchPolicy.GRACE_MS)

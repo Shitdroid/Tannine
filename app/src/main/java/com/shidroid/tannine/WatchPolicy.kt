@@ -32,4 +32,15 @@ object WatchPolicy {
     /** The timer method polls only while the screen is on and selected-apps mode is active. */
     fun shouldPoll(screenOn: Boolean, universalMode: Boolean, method: DetectionMethod): Boolean =
         screenOn && !universalMode && method == DetectionMethod.USAGE_ACCESS
+
+    /**
+     * Accessibility mode gets events only when the window changes. When no app is known yet,
+     * one usage-history read finds the app that is already in front.
+     */
+    fun shouldSeedFromHistory(
+        screenOn: Boolean,
+        universalMode: Boolean,
+        method: DetectionMethod,
+        knownForeground: String?,
+    ): Boolean = screenOn && !universalMode && method == DetectionMethod.ACCESSIBILITY && knownForeground == null
 }

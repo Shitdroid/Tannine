@@ -128,12 +128,26 @@ class WatcherService : Service() {
         return pkg != null && pkg in prefs.triggerApps
     }
 
+    /** In accessibility mode, use one usage-history read to find an app that is already in front. */
+    private fun seedAccessibilityForeground() {
+        val needed = WatchPolicy.shouldSeedFromHistory(
+            screenOn = screenOn,
+            universalMode = prefs.universalMode,
+            method = prefs.detectionMethod,
+            knownForeground = DetectionBridge.foreground
+        )
+        if (!needed || !ForegroundAppDetector.hasAccess(this)) return
+        val pkg = detector.recentForeground() ?: return
+        DetectionBridge.seedForeground(pkg)
+    }
+
     private fun evaluate() {
         if (!prefs.enabled) {
             cancelGrace()
             controller.restore()
             return
         }
+        seedAccessibilityForeground()
         val universal = prefs.universalMode
         val method = prefs.detectionMethod
         val inFront = if (universal || !screenOn) false else isChosenAppInFront(method)
