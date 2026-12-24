@@ -6,12 +6,18 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.os.Process
 
-/** Tracks the foreground package by replaying UsageStats events incrementally. */
+/**
+ * Tracks the foreground package by replaying UsageStats events incrementally.
+ * Background events do not clear the current app: a fast app switch can log a background
+ * event for the old app before the new app logs its foreground event.
+ */
 class ForegroundAppDetector(private val context: Context) {
     private val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+    private val state = ForegroundState()
     private var lastQuery = 0L
-    var current: String? = null
-        private set
+
+    val current: String?
+        get() = state.current
 
     fun poll(): String? {
         val now = System.currentTimeMillis()
@@ -22,21 +28,31 @@ class ForegroundAppDetector(private val context: Context) {
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             when (e.eventType) {
-                UsageEvents.Event.MOVE_TO_FOREGROUND -> current = e.packageName
-                UsageEvents.Event.MOVE_TO_BACKGROUND -> if (current == e.packageName) current = null
+                UsageEvents.Event.MOVE_TO_FOREGROUND -> state.onForeground(e.packageName)
             }
         }
-        return current
+        return state.current
+    }
+
+    /** Forgets the current app and the last query time, so the next poll reads recent history again. */
+    fun reset() {
+        state.clear()
+        lastQuery = 0L
     }
 
     companion object {
         private const val INITIAL_WINDOW = 2 * 60 * 60 * 1000L
 
+        /**
+         * Accepts MODE_DEFAULT too: on some phones the usage-access permission is stored as
+         * the default mode, which still allows reading usage events.
+         */
         fun hasAccess(context: Context): Boolean {
             val ops = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-            return ops.unsafeCheckOpNoThrow(
+            val mode = ops.unsafeCheckOpNoThrow(
                 AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), context.packageName
-            ) == AppOpsManager.MODE_ALLOWED
+            )
+            return mode == AppOpsManager.MODE_ALLOWED || mode == AppOpsManager.MODE_DEFAULT
         }
     }
 }

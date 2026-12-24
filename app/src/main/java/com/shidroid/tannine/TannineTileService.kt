@@ -22,7 +22,7 @@ class TannineTileService : TileService() {
     override fun onClick() {
         super.onClick()
         if (!TimeoutController(this).canWrite() ||
-            (!prefs.universalMode && !ForegroundAppDetector.hasAccess(this))
+            (!prefs.universalMode && !prefs.detectionMethod.isReady(this))
         ) {
             startActivityAndCollapse(
                 Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -36,10 +36,9 @@ class TannineTileService : TileService() {
     }
 
     private fun updateService() {
-        val selectedModeReady = prefs.enabled &&
-            ForegroundAppDetector.hasAccess(this) &&
-            TimeoutController(this).canWrite()
-        if (prefs.enabled && (prefs.universalMode || selectedModeReady)) {
+        val ready = TimeoutController(this).canWrite() &&
+            (prefs.universalMode || prefs.detectionMethod.isReady(this))
+        if (prefs.enabled && ready) {
             WatcherService.start(this)
         } else {
             WatcherService.stop(this)

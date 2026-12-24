@@ -8,7 +8,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val prefs = Prefs(context)
         if (intent.action == Intent.ACTION_BOOT_COMPLETED && prefs.enabled &&
-            (prefs.universalMode || ForegroundAppDetector.hasAccess(context))
+            TimeoutController(context).canWrite() &&
+            (prefs.universalMode || prefs.detectionMethod.isReady(context))
         ) {
             WatcherService.start(context)
         }

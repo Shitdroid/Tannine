@@ -13,3 +13,7 @@
 /captures
 .externalNativeBuild
 .cxx
+*.log
+*.keystore
+*.jks
+keystore.properties
