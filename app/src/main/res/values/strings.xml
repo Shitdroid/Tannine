@@ -31,4 +31,12 @@
     <string name="dynamic_color_desc">Match your wallpaper colors</string>
     <string name="done">Done</string>
     <string name="accent_color">Accent color</string>
+    <string name="onboarding_title">Let Tannine see the open app</string>
+    <string name="onboarding_intro">Tannine needs usage access to see which app is open. It checks every 3 seconds while the screen is on, and does not read other apps.</string>
+    <string name="onboarding_grant_usage">Tap Open settings. Find Tannine in the list. Turn on usage access. Then come back to Tannine.</string>
+    <string name="permission_granted">Permission granted</string>
+    <string name="permission_not_granted">Permission not granted yet</string>
+    <string name="open_settings">Open settings</string>
+    <string name="continue_label">Continue</string>
+    <string name="set_up_later">Set up later</string>
 </resources>

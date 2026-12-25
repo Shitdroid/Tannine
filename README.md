@@ -83,13 +83,14 @@ Toggle the service from the Android Quick Settings panel. The tile follows the m
 
 ## How it works
 
-1. Choose **Selected apps** or **Universal** mode.
-2. In Selected apps mode, register the apps you want Tannine to manage.
-3. Grant usage access and permission to modify system settings.
-4. Turn the service on from the app or the Quick Settings tile.
-5. In Selected apps mode, open a registered app—the screen stays awake while it is in the foreground.
-6. In Universal mode, the screen stays awake across the device while the service is on.
-7. Turn the service off to restore your normal screen timeout.
+1. On first launch, grant usage access. Tannine checks which app is open every 3 seconds while the screen is on. It does not read other apps.
+2. Choose **Selected apps** or **Universal** mode. Universal mode works without usage access.
+3. In Selected apps mode, register the apps you want Tannine to manage.
+4. Grant permission to modify system settings, and usage access for Selected apps mode.
+5. Turn the service on from the app or the Quick Settings tile.
+6. In Selected apps mode, open a registered app—the screen stays awake while it is in the foreground. When a chosen app closes, Tannine waits 2 seconds before it restores the normal timeout, so fast app switches do not flicker.
+7. In Universal mode, the screen stays awake across the device while the service is on.
+8. The screen timeout is restored while the screen is off. Turn the service off to restore your normal screen timeout. Tannine restores the timeout value it saved when it started, so a change made in Android Settings while Tannine holds the screen on is overwritten.
 
 Tannine does not read the content of other apps. It only uses foreground-app information to decide when the screen-awake behavior should be active.
 
@@ -108,7 +109,7 @@ The Quick Settings tile is a service toggle, not a mode selector yet. It respect
 ### Build and run
 
 ```powershell
-git clone https://github.com/<your-username>/Tannine.git
+git clone https://github.com/Shitdroid/Tannine.git
 cd Tannine
 .\gradlew.bat assembleDebug
 ```
@@ -120,6 +121,22 @@ app/build/outputs/apk/debug/app-debug.apk
 ```
 
 You can also open the project in Android Studio and run the `app` configuration on a connected device or emulator.
+
+### Updates and releases
+
+To install a new build over an older install, the new APK must use the same app ID, the same signing key, and a higher `versionCode` than the installed app.
+
+- Keep `applicationId` as `com.shidroid.tannine`.
+- Increase `versionCode` in `app/build.gradle.kts` for every release. Also update `versionName` when the user-visible version changes.
+- Sign every release with the same keystore. Set these Gradle properties or environment variables before running the release build:
+  - `TANNINE_KEYSTORE`: path to the keystore file
+  - `TANNINE_KEYSTORE_PASSWORD`
+  - `TANNINE_KEY_ALIAS`
+  - `TANNINE_KEY_PASSWORD`
+
+When `TANNINE_KEYSTORE` is not set, the release build uses the debug key. A debug key is tied to one machine, so do not publish builds signed with it.
+
+Do not commit the keystore or its passwords to the repo.
 
 ### Permissions
 
@@ -141,7 +158,7 @@ Tannine is intentionally starting small. These are the next planned improvements
 - [x] Add a device-wide keep-screen-awake toggle
 - [ ] Start Tannine automatically when a registered app is opened
 - [x] Add a Quick Settings tile
-- [ ] Improve onboarding and permission guidance
+- [x] Improve onboarding and permission guidance
 - [x] Add polished UI screenshots
 - [ ] Add automated tests
 

@@ -5,13 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
 
 class WatcherService : Service() {
     private val handler = Handler(Looper.getMainLooper())
@@ -19,23 +24,26 @@ class WatcherService : Service() {
     private lateinit var controller: TimeoutController
     private lateinit var detector: ForegroundAppDetector
 
-    private val tick = object : Runnable {
+    private var screenOn = true
+
+    /** When the grace wait ends, in elapsedRealtime. 0 means no grace wait. */
+    private var graceEndsAt = 0L
+
+    private val graceTick = Runnable { evaluate() }
+
+    private val poll = object : Runnable {
         override fun run() {
-            if (!prefs.enabled) {
-                controller.restore()
-            } else if (prefs.universalMode) {
-                controller.applyNever()
-            } else if (ForegroundAppDetector.hasAccess(this@WatcherService)) {
-                val fg = detector.poll()
-                if (prefs.enabled && fg != null && fg in prefs.triggerApps) {
-                    controller.applyNever()
-                } else {
-                    controller.restore()
-                }
-            } else {
-                controller.restore()
+            evaluate()
+            schedulePoll()
+        }
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> onScreenOff()
+                Intent.ACTION_SCREEN_ON -> onScreenOn()
             }
-            handler.postDelayed(this, POLL_MS)
         }
     }
 
@@ -45,18 +53,108 @@ class WatcherService : Service() {
         controller = TimeoutController(this)
         detector = ForegroundAppDetector(this)
         startInForeground()
-        handler.post(tick)
+
+        screenOn = getSystemService(PowerManager::class.java).isInteractive
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+        }
+        ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        if (screenOn) startEvaluating() else controller.restore()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startEvaluating()
+        return START_STICKY
+    }
 
     override fun onDestroy() {
-        handler.removeCallbacks(tick)
+        handler.removeCallbacks(poll)
+        handler.removeCallbacks(graceTick)
+        runCatching { unregisterReceiver(screenReceiver) }
         controller.restore()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun onScreenOff() {
+        screenOn = false
+        handler.removeCallbacks(poll)
+        cancelGrace()
+        detector.resetQuery()
+        controller.restore()
+    }
+
+    private fun onScreenOn() {
+        screenOn = true
+        startEvaluating()
+    }
+
+    private fun startEvaluating() {
+        handler.removeCallbacks(poll)
+        evaluate()
+        schedulePoll()
+    }
+
+    private fun schedulePoll() {
+        handler.removeCallbacks(poll)
+        if (prefs.enabled && WatchPolicy.shouldPoll(screenOn, prefs.universalMode, prefs.triggerApps.isNotEmpty())) {
+            handler.postDelayed(poll, WatchPolicy.POLL_MS)
+        }
+    }
+
+    private fun cancelGrace() {
+        graceEndsAt = 0L
+        handler.removeCallbacks(graceTick)
+    }
+
+    /** Checks whether a chosen app is in front, using the usage-access method. */
+    private fun isChosenAppInFront(): Boolean {
+        if (!ForegroundAppDetector.hasAccess(this)) return false
+        val pkg = detector.poll() ?: return false
+        return pkg in prefs.triggerApps
+    }
+
+    private fun evaluate() {
+        if (!prefs.enabled) {
+            cancelGrace()
+            controller.restore()
+            return
+        }
+        val universal = prefs.universalMode
+        val inFront = if (universal || !screenOn) false else isChosenAppInFront()
+        val now = SystemClock.elapsedRealtime()
+        val gracePending = graceEndsAt != 0L
+        val action = WatchPolicy.decide(
+            screenOn = screenOn,
+            universalMode = universal,
+            chosenAppInFront = inFront,
+            overridden = controller.isOverridden,
+            gracePending = gracePending,
+            graceExpired = gracePending && now >= graceEndsAt
+        )
+        when (action) {
+            WatchPolicy.Action.KEEP_AWAKE -> {
+                cancelGrace()
+                controller.applyNever()
+            }
+            WatchPolicy.Action.RESTORE -> {
+                cancelGrace()
+                controller.restore()
+            }
+            WatchPolicy.Action.WAIT_GRACE -> {
+                if (!gracePending) {
+                    graceEndsAt = now + WatchPolicy.GRACE_MS
+                    handler.removeCallbacks(graceTick)
+                    handler.postDelayed(graceTick, WatchPolicy.GRACE_MS)
+                }
+            }
+            WatchPolicy.Action.IGNORE -> cancelGrace()
+        }
+    }
 
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)
@@ -82,7 +180,6 @@ class WatcherService : Service() {
 
     companion object {
         private const val CHANNEL = "watcher"
-        private const val POLL_MS = 1500L
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, WatcherService::class.java))

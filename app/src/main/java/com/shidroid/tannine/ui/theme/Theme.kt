@@ -27,10 +27,11 @@ fun TannineTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val seeded = rememberDynamicColorScheme(seedColor = palette.seed, isDark = darkTheme)
     val colorScheme: ColorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val context = LocalContext.current
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else seeded
-    MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+    } else {
+        rememberDynamicColorScheme(seedColor = palette.seed, isDark = darkTheme)
+    }
+    MaterialTheme(colorScheme = colorScheme, content = content)
 }

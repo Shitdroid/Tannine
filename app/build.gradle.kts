@@ -17,14 +17,37 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+    }
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    // Release signing. Set TANNINE_KEYSTORE, TANNINE_KEYSTORE_PASSWORD, TANNINE_KEY_ALIAS and
+    // TANNINE_KEY_PASSWORD as Gradle properties or environment variables. Without a keystore,
+    // release builds use the debug key.
+    val releaseKeystore = providers.gradleProperty("TANNINE_KEYSTORE")
+        .orElse(providers.environmentVariable("TANNINE_KEYSTORE"))
+        .orNull
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = providers.gradleProperty("TANNINE_KEYSTORE_PASSWORD")
+                    .orElse(providers.environmentVariable("TANNINE_KEYSTORE_PASSWORD")).orNull
+                keyAlias = providers.gradleProperty("TANNINE_KEY_ALIAS")
+                    .orElse(providers.environmentVariable("TANNINE_KEY_ALIAS")).orNull
+                keyPassword = providers.gradleProperty("TANNINE_KEY_PASSWORD")
+                    .orElse(providers.environmentVariable("TANNINE_KEY_PASSWORD")).orNull
+            }
+        }
     }
 
     buildTypes {
         release {
             optimization {
                 enable = false
+            }
+            signingConfig = if (releaseKeystore != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
             }
         }
     }
@@ -50,10 +73,5 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     testImplementation(libs.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
-    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.androidx.junit)
-    debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

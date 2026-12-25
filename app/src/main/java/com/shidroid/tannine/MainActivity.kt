@@ -102,6 +102,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val prefs = Prefs(this)
         setContent {
+            var onboardingDone by remember { mutableStateOf(prefs.onboardingDone) }
+            var onboardingAgain by remember { mutableStateOf(false) }
             var themeMode by remember { mutableIntStateOf(prefs.themeMode) }
             var dynamic by remember { mutableStateOf(prefs.dynamicColor) }
             var paletteIndex by remember { mutableIntStateOf(prefs.palette) }
@@ -120,11 +122,27 @@ class MainActivity : ComponentActivity() {
                 palette = TeaPalette.entries[paletteIndex],
                 dynamicColor = dynamic
             ) {
-                MainScreen(
-                    themeMode, { themeMode = it; prefs.themeMode = it },
-                    dynamic, { dynamic = it; prefs.dynamicColor = it },
-                    paletteIndex, { paletteIndex = it; prefs.palette = it }
-                )
+                if (!onboardingDone || onboardingAgain) {
+                    OnboardingScreen(
+                        onDone = {
+                            prefs.onboardingDone = true
+                            onboardingDone = true
+                            onboardingAgain = false
+                        },
+                        onLater = {
+                            prefs.onboardingDone = true
+                            onboardingDone = true
+                            onboardingAgain = false
+                        }
+                    )
+                } else {
+                    MainScreen(
+                        themeMode, { themeMode = it; prefs.themeMode = it },
+                        dynamic, { dynamic = it; prefs.dynamicColor = it },
+                        paletteIndex, { paletteIndex = it; prefs.palette = it },
+                        onOpenOnboarding = { onboardingAgain = true }
+                    )
+                }
             }
         }
     }
@@ -151,6 +169,7 @@ private fun MainScreen(
     themeMode: Int, onThemeMode: (Int) -> Unit,
     dynamicColor: Boolean, onDynamicColor: (Boolean) -> Unit,
     paletteIndex: Int, onPalette: (Int) -> Unit,
+    onOpenOnboarding: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
@@ -160,14 +179,14 @@ private fun MainScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     val canWrite = remember(refresh) { controller.canWrite() }
     val hasUsage = remember(refresh) { ForegroundAppDetector.hasAccess(context) }
-    val selectedModeReady = canWrite && hasUsage
-    val universalModeReady = canWrite
 
     var enabled by remember { mutableStateOf(prefs.enabled) }
     var universalMode by remember { mutableStateOf(prefs.universalMode) }
     var selected by remember { mutableStateOf(prefs.triggerApps) }
     var query by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
+    val selectedModeReady = canWrite && hasUsage
+    val universalModeReady = canWrite
     val modeReady = if (universalMode) universalModeReady else selectedModeReady
 
     LaunchedEffect(refresh) {
@@ -177,15 +196,15 @@ private fun MainScreen(
     }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
+    fun askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    // Keep the service in step with the switch and permissions.
-    LaunchedEffect(enabled, universalMode, selectedModeReady, universalModeReady) {
+    // Keep the service in step with the switch, the mode, the app list and permissions.
+    LaunchedEffect(enabled, universalMode, selected, selectedModeReady, universalModeReady) {
         if (enabled && modeReady) {
             WatcherService.start(context)
         } else {
@@ -236,6 +255,7 @@ private fun MainScreen(
         ) {
             item(key = "status") {
                 StatusCard(enabled, modeReady, universalMode, selected.size) {
+                    if (it) askNotificationPermission()
                     enabled = it
                     prefs.enabled = it
                     TannineTileService.requestRefresh(context)
@@ -379,7 +399,11 @@ private fun ModeSelector(universalMode: Boolean, onModeChange: (Boolean) -> Unit
 }
 
 @Composable
-private fun SetupCard(canWrite: Boolean, hasUsage: Boolean, modifier: Modifier = Modifier) {
+private fun SetupCard(
+    canWrite: Boolean,
+    hasUsage: Boolean,
+    modifier: Modifier = Modifier
+) {
     val context = LocalContext.current
     Card(
         modifier.fillMaxWidth(),
@@ -391,10 +415,12 @@ private fun SetupCard(canWrite: Boolean, hasUsage: Boolean, modifier: Modifier =
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(R.string.setup_title), style = MaterialTheme.typography.titleMedium)
-            PermissionRow(stringResource(R.string.need_write_settings), canWrite) {
-                context.startActivity(
-                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
-                )
+            if (!canWrite) {
+                PermissionRow(stringResource(R.string.need_write_settings), false) {
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
+                    )
+                }
             }
             PermissionRow(stringResource(R.string.need_usage_access), hasUsage) {
                 context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
