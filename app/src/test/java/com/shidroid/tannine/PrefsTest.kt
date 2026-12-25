@@ -13,8 +13,6 @@ private class FakeStore : KeyValueStore {
     override fun putBoolean(key: String, value: Boolean) { values[key] = value }
     override fun getInt(key: String, default: Int) = values[key] as? Int ?: default
     override fun putInt(key: String, value: Int) { values[key] = value }
-    override fun getString(key: String, default: String) = values[key] as? String ?: default
-    override fun putString(key: String, value: String) { values[key] = value }
     override fun getStringSet(key: String, default: Set<String>) = values[key] as? Set<String> ?: default
     override fun putStringSet(key: String, value: Set<String>) { values[key] = value.toSet() }
 }
@@ -32,7 +30,6 @@ class PrefsTest {
         assertEquals(0, prefs.palette)
         assertFalse(prefs.dynamicColor)
         assertEquals(TimeoutPolicy.NONE, prefs.savedTimeout)
-        assertEquals(DetectionMethod.NONE, prefs.detectionMethod)
         assertFalse(prefs.onboardingDone)
     }
 
@@ -45,7 +42,6 @@ class PrefsTest {
         prefs.palette = 3
         prefs.dynamicColor = true
         prefs.savedTimeout = 30_000
-        prefs.detectionMethod = DetectionMethod.ACCESSIBILITY
         prefs.onboardingDone = true
 
         assertTrue(prefs.enabled)
@@ -55,14 +51,7 @@ class PrefsTest {
         assertEquals(3, prefs.palette)
         assertTrue(prefs.dynamicColor)
         assertEquals(30_000, prefs.savedTimeout)
-        assertEquals(DetectionMethod.ACCESSIBILITY, prefs.detectionMethod)
         assertTrue(prefs.onboardingDone)
-    }
-
-    @Test
-    fun detectionMethod_unknownStoredValueFallsBackToNone() {
-        store.putString("detection_method", "not_a_method")
-        assertEquals(DetectionMethod.NONE, prefs.detectionMethod)
     }
 
     @Test
@@ -98,9 +87,9 @@ class PrefsTest {
     @Test
     fun valuesPersistAcrossInstances() {
         prefs.savedTimeout = 45_000
-        prefs.detectionMethod = DetectionMethod.USAGE_ACCESS
+        prefs.onboardingDone = true
         val other = Prefs(store)
         assertEquals(45_000, other.savedTimeout)
-        assertEquals(DetectionMethod.USAGE_ACCESS, other.detectionMethod)
+        assertTrue(other.onboardingDone)
     }
 }

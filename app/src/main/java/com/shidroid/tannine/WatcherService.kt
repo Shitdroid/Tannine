@@ -62,10 +62,6 @@ class WatcherService : Service() {
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
-        DetectionBridge.listener = {
-            handler.post { if (prefs.detectionMethod == DetectionMethod.ACCESSIBILITY) evaluate() }
-        }
-
         if (screenOn) startEvaluating() else controller.restore()
     }
 
@@ -77,7 +73,6 @@ class WatcherService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(poll)
         handler.removeCallbacks(graceTick)
-        DetectionBridge.listener = null
         runCatching { unregisterReceiver(screenReceiver) }
         controller.restore()
         super.onDestroy()
@@ -89,8 +84,7 @@ class WatcherService : Service() {
         screenOn = false
         handler.removeCallbacks(poll)
         cancelGrace()
-        detector.reset()
-        DetectionBridge.clearForeground()
+        detector.resetQuery()
         controller.restore()
     }
 
@@ -107,7 +101,7 @@ class WatcherService : Service() {
 
     private fun schedulePoll() {
         handler.removeCallbacks(poll)
-        if (prefs.enabled && WatchPolicy.shouldPoll(screenOn, prefs.universalMode, prefs.detectionMethod)) {
+        if (prefs.enabled && WatchPolicy.shouldPoll(screenOn, prefs.universalMode, prefs.triggerApps.isNotEmpty())) {
             handler.postDelayed(poll, WatchPolicy.POLL_MS)
         }
     }
@@ -117,28 +111,11 @@ class WatcherService : Service() {
         handler.removeCallbacks(graceTick)
     }
 
-    /** Checks whether a chosen app is in front, using the active detection method. */
-    private fun isChosenAppInFront(method: DetectionMethod): Boolean {
-        val pkg = when (method) {
-            DetectionMethod.ACCESSIBILITY -> DetectionBridge.foreground
-            DetectionMethod.USAGE_ACCESS ->
-                if (ForegroundAppDetector.hasAccess(this)) detector.poll() else null
-            DetectionMethod.NONE -> null
-        }
-        return pkg != null && pkg in prefs.triggerApps
-    }
-
-    /** In accessibility mode, use one usage-history read to find an app that is already in front. */
-    private fun seedAccessibilityForeground() {
-        val needed = WatchPolicy.shouldSeedFromHistory(
-            screenOn = screenOn,
-            universalMode = prefs.universalMode,
-            method = prefs.detectionMethod,
-            knownForeground = DetectionBridge.foreground
-        )
-        if (!needed || !ForegroundAppDetector.hasAccess(this)) return
-        val pkg = detector.recentForeground() ?: return
-        DetectionBridge.seedForeground(pkg)
+    /** Checks whether a chosen app is in front, using the usage-access method. */
+    private fun isChosenAppInFront(): Boolean {
+        if (!ForegroundAppDetector.hasAccess(this)) return false
+        val pkg = detector.poll() ?: return false
+        return pkg in prefs.triggerApps
     }
 
     private fun evaluate() {
@@ -147,10 +124,8 @@ class WatcherService : Service() {
             controller.restore()
             return
         }
-        seedAccessibilityForeground()
         val universal = prefs.universalMode
-        val method = prefs.detectionMethod
-        val inFront = if (universal || !screenOn) false else isChosenAppInFront(method)
+        val inFront = if (universal || !screenOn) false else isChosenAppInFront()
         val now = SystemClock.elapsedRealtime()
         val gracePending = graceEndsAt != 0L
         val action = WatchPolicy.decide(

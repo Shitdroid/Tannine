@@ -9,8 +9,6 @@ interface KeyValueStore {
     fun putBoolean(key: String, value: Boolean)
     fun getInt(key: String, default: Int): Int
     fun putInt(key: String, value: Int)
-    fun getString(key: String, default: String): String?
-    fun putString(key: String, value: String)
     fun getStringSet(key: String, default: Set<String>): Set<String>?
     fun putStringSet(key: String, value: Set<String>)
 }
@@ -22,8 +20,6 @@ private class SharedPreferencesStore(context: Context) : KeyValueStore {
     override fun putBoolean(key: String, value: Boolean) = sp.edit { putBoolean(key, value) }
     override fun getInt(key: String, default: Int) = sp.getInt(key, default)
     override fun putInt(key: String, value: Int) = sp.edit { putInt(key, value) }
-    override fun getString(key: String, default: String) = sp.getString(key, default)
-    override fun putString(key: String, value: String) = sp.edit { putString(key, value) }
     override fun getStringSet(key: String, default: Set<String>) = sp.getStringSet(key, default.toSet())
     override fun putStringSet(key: String, value: Set<String>) = sp.edit { putStringSet(key, value.toSet()) }
 }
@@ -42,14 +38,6 @@ class Prefs internal constructor(private val store: KeyValueStore) {
     var triggerApps: Set<String>
         get() = store.getStringSet("trigger_apps", emptySet()).orEmpty().toSet()
         set(v) = store.putStringSet("trigger_apps", v.toSet())
-
-    /** How Tannine sees the open app. [DetectionMethod.NONE] until the user chooses. */
-    var detectionMethod: DetectionMethod
-        get() {
-            val stored = store.getString("detection_method", DetectionMethod.NONE.name)
-            return DetectionMethod.entries.firstOrNull { it.name == stored } ?: DetectionMethod.NONE
-        }
-        set(v) = store.putString("detection_method", v.name)
 
     /** True after the user finishes the first-launch onboarding (or taps "Set up later"). */
     var onboardingDone: Boolean

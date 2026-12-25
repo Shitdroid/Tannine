@@ -58,30 +58,12 @@ class WatchPolicyTest {
     }
 
     @Test
-    fun poll_onlyInTimerMethodWhileScreenOnInSelectedMode() {
-        assertTrue(WatchPolicy.shouldPoll(true, false, DetectionMethod.USAGE_ACCESS))
-        assertFalse(WatchPolicy.shouldPoll(false, false, DetectionMethod.USAGE_ACCESS))
-        assertFalse(WatchPolicy.shouldPoll(true, true, DetectionMethod.USAGE_ACCESS))
-        assertFalse(WatchPolicy.shouldPoll(true, false, DetectionMethod.ACCESSIBILITY))
-        assertFalse(WatchPolicy.shouldPoll(true, false, DetectionMethod.NONE))
-    }
-
-    @Test
-    fun seedFromHistory_onlyInAccessibilityModeWithUnknownForeground() {
-        assertTrue(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.ACCESSIBILITY, null))
-    }
-
-    @Test
-    fun seedFromHistory_skipsWhenForegroundIsKnown() {
-        assertFalse(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.ACCESSIBILITY, "com.example.a"))
-    }
-
-    @Test
-    fun seedFromHistory_skipsOtherMethodsAndInactiveStates() {
-        assertFalse(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.USAGE_ACCESS, null))
-        assertFalse(WatchPolicy.shouldSeedFromHistory(true, false, DetectionMethod.NONE, null))
-        assertFalse(WatchPolicy.shouldSeedFromHistory(false, false, DetectionMethod.ACCESSIBILITY, null))
-        assertFalse(WatchPolicy.shouldSeedFromHistory(true, true, DetectionMethod.ACCESSIBILITY, null))
+    fun poll_onlyWhileScreenIsOnInSelectedModeWithChosenApps() {
+        assertTrue(WatchPolicy.shouldPoll(true, false, true))
+        assertFalse(WatchPolicy.shouldPoll(false, false, true))
+        assertFalse(WatchPolicy.shouldPoll(true, true, true))
+        assertFalse(WatchPolicy.shouldPoll(false, true, true))
+        assertFalse(WatchPolicy.shouldPoll(true, false, false))
     }
 
     @Test

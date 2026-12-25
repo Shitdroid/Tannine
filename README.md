@@ -83,14 +83,14 @@ Toggle the service from the Android Quick Settings panel. The tile follows the m
 
 ## How it works
 
-1. On first launch, pick how Tannine sees the open app: **Usage access (timer)** checks every 3 seconds while the screen is on, or **Accessibility (instant)** reacts to app switches at once without a timer. You can change this later in the app.
-2. Choose **Selected apps** or **Universal** mode. Universal mode works without a detection method.
+1. On first launch, grant usage access. Tannine checks which app is open every 3 seconds while the screen is on. It does not read other apps.
+2. Choose **Selected apps** or **Universal** mode. Universal mode works without usage access.
 3. In Selected apps mode, register the apps you want Tannine to manage.
-4. Grant permission to modify system settings, and the permission for your detection method.
+4. Grant permission to modify system settings, and usage access for Selected apps mode.
 5. Turn the service on from the app or the Quick Settings tile.
 6. In Selected apps mode, open a registered app—the screen stays awake while it is in the foreground. When a chosen app closes, Tannine waits 2 seconds before it restores the normal timeout, so fast app switches do not flicker.
 7. In Universal mode, the screen stays awake across the device while the service is on.
-8. The screen timeout is restored while the screen is off. Turn the service off to restore your normal screen timeout.
+8. The screen timeout is restored while the screen is off. Turn the service off to restore your normal screen timeout. Tannine restores the timeout value it saved when it started, so a change made in Android Settings while Tannine holds the screen on is overwritten.
 
 Tannine does not read the content of other apps. It only uses foreground-app information to decide when the screen-awake behavior should be active.
 
@@ -144,8 +144,7 @@ Tannine asks for the following Android capabilities:
 
 | Permission | Why it is needed |
 |---|---|
-| Usage access (timer method) | Identify which app is currently in the foreground |
-| Accessibility (instant method, optional) | Get called when the window in front changes. Tannine does not read screen content |
+| Usage access | Identify which app is currently in the foreground |
 | Modify system settings | Change and restore the screen timeout |
 | Notifications | Show the foreground-service notification |
 | Run at startup | Restore the watcher after a device reboot |

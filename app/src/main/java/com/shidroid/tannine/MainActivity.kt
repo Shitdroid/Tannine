@@ -124,9 +124,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 if (!onboardingDone || onboardingAgain) {
                     OnboardingScreen(
-                        initialMethod = prefs.detectionMethod,
-                        onDone = { method ->
-                            prefs.detectionMethod = method
+                        onDone = {
                             prefs.onboardingDone = true
                             onboardingDone = true
                             onboardingAgain = false
@@ -181,32 +179,24 @@ private fun MainScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     val canWrite = remember(refresh) { controller.canWrite() }
     val hasUsage = remember(refresh) { ForegroundAppDetector.hasAccess(context) }
-    val hasAccessibility = remember(refresh) { TannineAccessibilityService.isEnabled(context) }
 
     var enabled by remember { mutableStateOf(prefs.enabled) }
     var universalMode by remember { mutableStateOf(prefs.universalMode) }
-    var method by remember { mutableStateOf(prefs.detectionMethod) }
     var selected by remember { mutableStateOf(prefs.triggerApps) }
     var query by remember { mutableStateOf("") }
     var showSettings by remember { mutableStateOf(false) }
-    val methodReady = when (method) {
-        DetectionMethod.USAGE_ACCESS -> hasUsage
-        DetectionMethod.ACCESSIBILITY -> hasAccessibility
-        DetectionMethod.NONE -> false
-    }
-    val selectedModeReady = canWrite && methodReady
+    val selectedModeReady = canWrite && hasUsage
     val universalModeReady = canWrite
     val modeReady = if (universalMode) universalModeReady else selectedModeReady
 
     LaunchedEffect(refresh) {
         enabled = prefs.enabled
         universalMode = prefs.universalMode
-        method = prefs.detectionMethod
         selected = prefs.triggerApps
     }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
+    fun askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -214,7 +204,7 @@ private fun MainScreen(
     }
 
     // Keep the service in step with the switch, the mode, the app list and permissions.
-    LaunchedEffect(enabled, universalMode, method, selected, selectedModeReady, universalModeReady) {
+    LaunchedEffect(enabled, universalMode, selected, selectedModeReady, universalModeReady) {
         if (enabled && modeReady) {
             WatcherService.start(context)
         } else {
@@ -265,6 +255,7 @@ private fun MainScreen(
         ) {
             item(key = "status") {
                 StatusCard(enabled, modeReady, universalMode, selected.size) {
+                    if (it) askNotificationPermission()
                     enabled = it
                     prefs.enabled = it
                     TannineTileService.requestRefresh(context)
@@ -277,16 +268,8 @@ private fun MainScreen(
                     TannineTileService.requestRefresh(context)
                 }
             }
-            if (!universalMode) item(key = "method") {
-                MethodSelector(method) { newMethod ->
-                    method = newMethod
-                    prefs.detectionMethod = newMethod
-                }
-            }
-            if (!canWrite || (!universalMode && !methodReady)) item(key = "setup") {
-                SetupCard(canWrite, method, hasUsage, hasAccessibility, Modifier.padding(top = 12.dp)) {
-                    onOpenOnboarding()
-                }
+            if (!canWrite || (!universalMode && !hasUsage)) item(key = "setup") {
+                SetupCard(canWrite, hasUsage, Modifier.padding(top = 12.dp))
             }
             item(key = "search") {
                 SearchField(
@@ -416,53 +399,10 @@ private fun ModeSelector(universalMode: Boolean, onModeChange: (Boolean) -> Unit
 }
 
 @Composable
-private fun MethodSelector(method: DetectionMethod, onMethodChange: (DetectionMethod) -> Unit) {
-    val methods = listOf(DetectionMethod.USAGE_ACCESS, DetectionMethod.ACCESSIBILITY)
-    val labels = listOf(R.string.method_usage, R.string.method_accessibility)
-    Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            stringResource(R.string.detection_method),
-            Modifier.padding(start = 16.dp),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            methods.forEachIndexed { index, item ->
-                SegmentedButton(
-                    selected = method == item,
-                    onClick = { onMethodChange(item) },
-                    shape = SegmentedButtonDefaults.itemShape(index, methods.size)
-                ) {
-                    Text(stringResource(labels[index]), maxLines = 1)
-                }
-            }
-        }
-        Text(
-            stringResource(
-                when (method) {
-                    DetectionMethod.ACCESSIBILITY -> R.string.method_instant_note
-                    DetectionMethod.USAGE_ACCESS -> R.string.method_timer_note
-                    DetectionMethod.NONE -> R.string.choose_method
-                }
-            ),
-            Modifier.padding(start = 16.dp, end = 16.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun SetupCard(
     canWrite: Boolean,
-    method: DetectionMethod,
     hasUsage: Boolean,
-    hasAccessibility: Boolean,
-    modifier: Modifier = Modifier,
-    onChooseMethod: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     Card(
@@ -482,14 +422,8 @@ private fun SetupCard(
                     )
                 }
             }
-            when (method) {
-                DetectionMethod.NONE -> PermissionRow(stringResource(R.string.choose_method), false, onChooseMethod)
-                DetectionMethod.USAGE_ACCESS -> PermissionRow(stringResource(R.string.need_usage_access), hasUsage) {
-                    context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                }
-                DetectionMethod.ACCESSIBILITY -> PermissionRow(stringResource(R.string.need_accessibility), hasAccessibility) {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }
+            PermissionRow(stringResource(R.string.need_usage_access), hasUsage) {
+                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
         }
     }
